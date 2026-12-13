@@ -109,7 +109,23 @@ input:focus{outline:.2rem solid var(--cyan)}
 .office{flex:1;padding:1.2rem .6rem .6rem;background:#1c1040;border-color:var(--ink)}
 .dq{position:relative;flex:1;min-height:0;border:.28rem solid #fff;border-radius:.6rem;background:#0b0a3c;box-shadow:0 0 0 .18rem var(--ink),0 0 0 .3rem #0b0a3c inset;padding:.4rem;display:flex;align-items:center;justify-content:center;overflow:hidden}
 .dq canvas{height:100%;max-width:100%;aspect-ratio:256/176;image-rendering:pixelated;image-rendering:crisp-edges;display:block;border-radius:.2rem}
-.msg{margin-top:.5rem;border:.28rem solid #fff;border-radius:.6rem;background:#0b0a3c;box-shadow:0 0 0 .18rem var(--ink);color:#fff;font-family:var(--dot);font-size:1.05rem;line-height:1.4;padding:.5rem .8rem;min-height:3.4rem;position:relative}
+.mw{position:relative;margin-top:.6rem}
+.msg{border:.28rem solid #fff;border-radius:.6rem;background:#0b0a3c;box-shadow:0 0 0 .18rem var(--ink);color:#fff;font-family:var(--dot);font-size:1.05rem;line-height:1.4;padding:.5rem 1.8rem .5rem .8rem;height:4.7rem;overflow:hidden;display:flex;align-items:center;position:relative;cursor:pointer}
+.msg.gd{color:#c8ff4d}.msg.warn{color:#ffe84d}
+.memo{position:absolute;top:-.95rem;right:1rem;z-index:2;font-family:var(--pop);font-size:.8rem;color:var(--ink);background:linear-gradient(90deg,#d4ff1a,#7bd800);border:.16rem solid var(--ink);border-radius:2rem;padding:.1rem .8rem;box-shadow:.14rem .14rem 0 var(--ink)}
+.gbox{width:min(54rem,94vw)}
+.gsec{margin-bottom:1rem}
+.gsec h3{font-family:var(--pop);font-size:1.05rem;margin-bottom:.4rem;display:inline-block;background:var(--ink);color:#fff;border-radius:.6rem;padding:.05rem .7rem}
+.gsec ul{list-style:none}
+.gsec li{background:#faf6ff;border:.13rem solid var(--ink);border-radius:.8rem;padding:.3rem .7rem;margin-bottom:.3rem;font-size:.92rem;line-height:1.4}
+.gsec li.w{background:#fff8c9}.gsec li .c{display:inline-block;font-size:.72rem;color:#fff;border-radius:.5rem;padding:0 .5rem;margin-right:.4rem;background:var(--purple)}
+.gsec li .c.prep{background:#00a8e0}.gsec li .c.main{background:#ff2fa0}.gsec li .c.summer{background:#ff8a00}
+.gsec details{background:#fff;border:.13rem solid var(--ink);border-radius:.8rem;padding:.3rem .7rem;margin-bottom:.35rem}
+.gsec summary{font-family:var(--pop);cursor:pointer}
+.gp{border-top:.1rem dashed #c9b3e0;margin-top:.3rem;padding-top:.3rem;font-size:.85rem;line-height:1.45}
+.gp b{font-size:.95rem}
+.gp .tg{display:inline-block;font-size:.72rem;background:var(--lime);border-radius:.5rem;padding:0 .45rem;margin-left:.3rem}
+
 .msg::after{content:"▼";position:absolute;right:.7rem;bottom:.3rem;font-size:.8rem;animation:blink 1s steps(2,jump-none) infinite;color:#fff}
 
 /* ===== ポモドーロ ===== */
@@ -235,7 +251,7 @@ input:focus{outline:.2rem solid var(--cyan)}
     <section class="panel office">
       <span class="tag purple">☕ OFFICE CAFE</span>
       <div class="dq"><canvas id="cv" width="256" height="176"></canvas></div>
-      <div class="msg" id="msg"></div>
+      <div class="mw"><button class="memo" id="memoBtn">🌱 園芸メモ</button><div class="msg" id="msg"></div></div>
     </section>
 
     <section class="panel pomo">
@@ -289,6 +305,14 @@ input:focus{outline:.2rem solid var(--cyan)}
 
 <button class="snd" id="snd">🔔 タップして音を有効にする</button>
 <div class="toast" id="toast"></div>
+
+<div class="modal" id="gmodal">
+  <div class="box gbox">
+    <h2>🌱 園芸メモ</h2>
+    <div id="gbody"></div>
+    <div class="row" style="justify-content:flex-end"><button class="btn pink" id="gclose">とじる</button></div>
+  </div>
+</div>
 
 <div class="alarm-ov" id="aov">
   <div class="big" id="aovt">07:00</div>
@@ -536,15 +560,18 @@ loadSched();setInterval(loadSched,10*60*1000);
 /* ========= 天気 ========= */
 const WC=c=>c===0?['☀️','快晴']:c===1?['🌤️','晴れ']:c===2?['⛅','晴れ時々くもり']:c===3?['☁️','くもり']:[45,48].includes(c)?['🌫️','霧']:
   (c>=51&&c<=57)?['🌦️','小雨']:(c>=61&&c<=67)?['🌧️','雨']:(c>=71&&c<=77)?['❄️','雪']:(c>=80&&c<=82)?['🌦️','にわか雨']:(c===85||c===86)?['🌨️','雪']:c>=95?['⛈️','雷雨']:['☁️','—'];
+let WX=null;
 async function loadWeather(){
   $('#wplace').textContent=S.place;
   let w=null;
   try{
-    const u=`https://api.open-meteo.com/v1/forecast?latitude=${S.lat}&longitude=${S.lon}&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Asia%2FTokyo&forecast_days=7`;
+    const u=`https://api.open-meteo.com/v1/forecast?latitude=${S.lat}&longitude=${S.lon}&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max&wind_speed_unit=ms&timezone=Asia%2FTokyo&past_days=7&forecast_days=7`;
     const r=await fetch(u);w=await r.json();if(!w.daily)throw 0;store.set('weather',w);
   }catch(e){w=store.get('weather',null)}
   if(!w){$('#wnow').innerHTML='<div class="lb">天気を取得できません<br>ネットワークを確認してね</div>';return}
-  const cur=w.current,dd=w.daily,[ic,lb]=WC(cur.weather_code);
+  WX=w;gardenRefresh();
+  const cur=w.current,dd0=w.daily,t0=Math.max(0,dd0.time.indexOf(ymd(NOW()))),pick=a=>(a||[]).slice(t0),dd={time:pick(dd0.time),weather_code:pick(dd0.weather_code),temperature_2m_max:pick(dd0.temperature_2m_max),temperature_2m_min:pick(dd0.temperature_2m_min),precipitation_probability_max:pick(dd0.precipitation_probability_max)};
+  const [ic,lb]=WC(cur.weather_code);
   $('#wnow').innerHTML=`<div class="ic">${ic}</div><div><div class="tp">${Math.round(cur.temperature_2m)}°</div><div class="lb">${lb}</div><div class="hl"><span style="color:#e5322d">${Math.round(dd.temperature_2m_max[0])}°</span> / <span style="color:#1c6fe0">${Math.round(dd.temperature_2m_min[0])}°</span>　☔${dd.precipitation_probability_max[0]??'-'}%</div></div>`;
   $('#wweek').innerHTML=dd.time.map((t,i)=>{const d=new Date(t+'T00:00:00'),[e]=WC(dd.weather_code[i]),w=d.getDay();
     return `<div class="wd ${i===0?'td':''}"><div class="dw ${w===0?'sun':w===6?'sat':''}">${i===0?'今日':WD[w]}</div><div class="e">${e}</div><div class="hi">${Math.round(dd.temperature_2m_max[i])}°</div><div class="lo">${Math.round(dd.temperature_2m_min[i])}°</div><div class="pp">${dd.precipitation_probability_max[i]??'-'}%</div></div>`}).join('');
@@ -793,23 +820,114 @@ const MSG={
   idle:['カフェには おだやかな じかんが ながれている。','ポモドーロを スタートして さぎょうを はじめよう！','バリスタが こちらに てを ふっている。','まどの そとの そらが ゆっくり かわっていく。'],
   break:['きゅうけいの じかんだ！ みんな のびを した。','コーヒーの いいにおいが ただよっている…','ほっと ひといき。 HP が かいふくした！','ともだちと おしゃべりが はずんでいる。']
 };
-let msgI=0,typing=null;
-function say(s){
-  const el=$('#msg');clearInterval(typing);let i=0;el.textContent='';
+let msgI=0,typing=null,mseq=0,gi=0,ci=0;
+function say(s,cls){
+  const el=$('#msg');clearInterval(typing);let i=0;el.textContent='';el.className='msg'+(cls?' '+cls:'');
   typing=setInterval(()=>{el.textContent=s.slice(0,++i);if(i>=s.length)clearInterval(typing)},45);
 }
+function curMood(){return mood==='work'?'work':mood==='break'?'break':'idle'}
 function msgState(){
   const m=P.mode==='focus'?(P.running?'work':'idle'):'break';
   mood=m==='work'?'work':m==='break'?'break':'idle';
-  msgI=0;say(MSG[m][0]);
+  ci=0;say(MSG[m][0]);mseq=1;
 }
-setInterval(()=>{
-  const m=mood==='work'?'work':mood==='break'?'break':'idle';
-  msgI=(msgI+1)%MSG[m].length;say(MSG[m][msgI]);
-},9000);
+function nextMsg(){
+  const cafe=MSG[curMood()];
+  if(GLIST.length&&mseq%3!==0){const g=GLIST[gi++%GLIST.length];say(g.t,g.k)}
+  else{say(cafe[++ci%cafe.length])}
+  mseq++;
+}
+setInterval(nextMsg,9000);
+
+/* =========================================================
+   園芸：カレンダー(garden.json) と 天気から「きょうの注意」
+   ========================================================= */
+const NOW=()=>{const q=new URLSearchParams(location.search).get('date');return q?new Date(q+'T09:00:00'):new Date()};
+const ymd=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const JUN=['上旬','中旬','下旬'];
+const junOf=d=>d<=10?0:d<=20?1:2;
+const junIdx=d=>(d.getMonth()+1-3)*3+junOf(d.getDate());   // 3月上旬=0
+const junName=i=>{const m=Math.floor(i/3)+3;return `${m}月${JUN[((i%3)+3)%3]}`};
+let GD=store.get('garden',null),GLIST=[];
+async function loadGarden(){
+  try{const r=await fetch('garden.json',{cache:'no-cache'});if(r.ok){GD=await r.json();store.set('garden',GD)}}catch(e){}
+  gardenRefresh();
+}
+function dayLabel(k){return k===0?'きょう':k===1?'あした':k===2?'あさって':`${WD[(NOW().getDay()+k)%7]}曜日`}
+function weatherMsgs(){
+  if(!WX||!WX.daily)return[];
+  const dd=WX.daily,t=dd.time.indexOf(ymd(NOW()));if(t<0)return[];
+  const N=dd.time.length,tmax=dd.temperature_2m_max||[],tmin=dd.temperature_2m_min||[],pr=dd.precipitation_sum||[],wd=dd.wind_speed_10m_max||[],wc=dd.weather_code||[];
+  const at=(a,i)=>(i>=0&&i<N&&a[i]!=null)?a[i]:null;
+  const first=(a,f,from,to)=>{for(let k=from;k<=to;k++){const v=at(a,t+k);if(v!=null&&f(v))return k}return -1};
+  const out=[],R=Math.round;
+  // 凍結・霜（きょうから2日先）
+  let k=first(tmin,v=>v<=0,0,2);
+  if(k>=0)out.push({p:1,k:'warn',t:`${dayLabel(k)}は 最低${R(at(tmin,t+k))}℃！ 鉢土が こおるかも。水やりは あたたかい 午前中に。`});
+  else if((k=first(tmin,v=>v<=3,0,2))>=0)out.push({p:2,k:'warn',t:`${dayLabel(k)}は 最低${R(at(tmin,t+k))}℃。霜が おりそう！ シクラメンなどは 軒下へ。`});
+  // 強風
+  if((k=first(wd,v=>v>=10,0,1))>=0)out.push({p:2,k:'warn',t:`${dayLabel(k)}は 風が つよい（${R(at(wd,t+k))}m/s）。ハンギングは 下ろして たおれ対策を。`});
+  // 猛暑・暑さ（きょうから2日先）
+  if((k=first(tmax,v=>v>=35,0,2))>=0)out.push({p:1,k:'warn',t:`${dayLabel(k)}は 最高${R(at(tmax,t+k))}℃の 猛暑！ 水やりは 朝夕に たっぷり。日中は さけよう。`});
+  else if((k=first(tmax,v=>v>=30,0,2))>=0)out.push({p:3,k:'warn',t:`${dayLabel(k)}は 最高${R(at(tmax,t+k))}℃。日中の水やりは さけて 朝夕に。風通しも かくにん。`});
+  // 雨続き（前3日〜先3日で1mm以上の雨の日が4日以上）
+  let rain=0;for(let i=t-3;i<=t+3;i++){const v=at(pr,i);if(v!=null&&v>=1)rain++}
+  if(rain>=4)out.push({p:3,k:'warn',t:'雨が つづく ようだ。ラベンダー・エレモフィラは むれやすい。雨よけの したへ！'});
+  // 乾燥続き（過去5日・きょう・あした雨なし）
+  let dry=true,cnt=0;for(let i=t-5;i<=t+1;i++){const v=at(pr,i);if(v==null)continue;cnt++;if(v>=1)dry=false}
+  if(dry&&cnt>=6)out.push({p:3,k:'warn',t:'かわいた 日が つづく。ギョリュウバイ・カルーナ・シクラメンは 水切れに ちゅうい！'});
+  // 植え替え日和（解体・植替の旬）
+  const cur=junIdx(NOW());
+  if(GD&&GD.tasks.some(x=>x.label.includes('解体・植替')&&x.from<=cur&&cur<=x.to)){
+    let best=-1,ok=-1;
+    for(let i=0;i<=6;i++){const pp=at(pr,t+i),mx=at(tmax,t+i),c=at(wc,t+i);if(pp==null||mx==null)continue;
+      if(pp<1&&(c===2||c===3||mx<=20)){if(ok<0)ok=i;if((c===3||c===2)&&mx<=25&&best<0)best=i}}
+    const d=best>=0?best:ok;
+    if(d>=0)out.push({p:3,k:'gd',t:`植え替えに よい日は ${dayLabel(d)}（${WC(at(wc,t+d))[1]} ${R(at(tmax,t+d))}℃）。くもりか 涼しい午前中に！`});
+    else out.push({p:4,k:'gd',t:'しばらく 植え替えに むく 天気が ない。むりせず 待とう。'});
+  }
+  return out;
+}
+function calendarMsgs(){
+  if(!GD)return[];
+  const cur=junIdx(NOW()),out=[];
+  GD.tasks.forEach(x=>{
+    if(x.from<=cur&&cur<=x.to)out.push({p:5,k:'gd',t:`【いま】${x.say}`});
+    else if(x.from===cur+1)out.push({p:6,k:'gd',t:`【もうすぐ】${x.say}`});
+  });
+  return out;
+}
+function gardenRefresh(){
+  const all=[...weatherMsgs(),...calendarMsgs()].sort((a,b)=>a.p-b.p);
+  GLIST=all.length?all:(WX||GD?[{p:9,k:'gd',t:'きょうの 園芸メモ：とくに ちゅういする ことは ないよ。'}]:[]);
+  if(!$('#gmodal').classList.contains('show'))return;gardenBody();
+}
+function gardenBody(){
+  const cur=junIdx(NOW()),wm=weatherMsgs();
+  const act=GD?GD.tasks.filter(x=>x.from<=cur&&cur<=x.to):[],nxt=GD?GD.tasks.filter(x=>x.from===cur+1):[];
+  const li=(x,l)=>`<li><span class="c ${x.cat}">${esc(x.group.replace(/\s.*/,''))}</span><b>${esc(x.label)}</b>${l?'':''}<br>${esc(x.note)}</li>`;
+  let h=`<div class="gsec"><h3>きょうの ちゅうい</h3><ul>${wm.length?wm.map(m=>`<li class="w">${esc(m.t)}</li>`).join(''):'<li>とくに ありません。いい 園芸日和かも！</li>'}</ul></div>`;
+  const pname=cur>=0&&cur<=20?junName(cur):(NOW().getMonth()+1)+'月'+JUN[junOf(NOW().getDate())];
+  h+=`<div class="gsec"><h3>いまの旬（${pname}）</h3><ul>${act.length?act.map(x=>li(x)).join(''):'<li>この旬の予定はありません（表は3〜9月）。</li>'}</ul></div>`;
+  h+=`<div class="gsec"><h3>つぎの旬${nxt.length?'（'+junName(cur+1)+'）':''}</h3><ul>${nxt.length?nxt.map(x=>li(x)).join(''):'<li>予定はありません。</li>'}</ul></div>`;
+  if(GD){
+    const groups={};GD.plants.forEach(p=>{(groups[p.pot]=groups[p.pot]||[]).push(p)});
+    h+=`<div class="gsec"><h3>植物ごとのメモ</h3>`+Object.keys(groups).map(g=>`<details><summary>${esc(g)}</summary>`+groups[g].map(p=>`<div class="gp"><b>${esc(p.name)}</b><span class="tg">${esc(p.summer)}</span><br>鉢：${esc(p.size)}／時期：${esc(p.when)}<br>置き場所：${esc(p.place)}（${esc(p.how)}）<br>メモ：${esc(p.memo)}</div>`).join('')+`</details>`).join('')+`</div>`;
+    h+=`<div class="gsec"><h3>買い物メモ</h3><ul>${GD.shopping.map(r=>`<li><b>${esc(r[0])}</b>：${esc(r[1])}<br>${esc(r[2])}</li>`).join('')}</ul></div>`;
+    h+=`<div class="gsec"><h3>作業のポイント</h3><ul>${GD.points.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`;
+  }
+  h+='<p class="hint" style="margin:.3rem 0 0">※ 天気の注意は目安です。植物や置き場所、その年の天気によって変わるので、実際の様子を見て判断してね。</p>';
+  $('#gbody').innerHTML=h;
+}
+function openGarden(){gardenBody();$('#gmodal').classList.add('show')}
+$('#memoBtn').onclick=e=>{e.stopPropagation();openGarden()};
+$('#msg').onclick=openGarden;
+$('#gclose').onclick=()=>$('#gmodal').classList.remove('show');
+loadGarden();setInterval(gardenRefresh,60*60*1000);
 
 /* ========= 起動 ========= */
 pRender();msgState();
+setTimeout(()=>{if(GLIST.length)nextMsg()},3500);
 </script>
 </body>
 </html>
