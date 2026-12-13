@@ -202,6 +202,8 @@ input:focus{outline:.2rem solid var(--cyan)}
 .al .x{color:#b79ad0;font-size:1.1rem}
 
 /* ===== ボタン類・モーダル ===== */
+.syncst{position:absolute;right:3.2rem;top:.6rem;z-index:20;font-size:1rem;width:2.2rem;height:2.2rem;line-height:1;border-radius:50%;background:#fff;border:.16rem solid var(--ink);box-shadow:.14rem .14rem 0 var(--ink)}
+.syncst.ok{background:#d6ffa8}.syncst.ng{background:#ffd0d0}.syncst.busy{animation:blink 1s steps(2,jump-none) infinite}
 .gear{position:absolute;right:.7rem;top:.6rem;z-index:20;font-size:1.2rem;width:2.2rem;height:2.2rem;line-height:1;border-radius:50%;background:#fff;border:.16rem solid var(--ink);box-shadow:.14rem .14rem 0 var(--ink);opacity:.9}
 .snd{position:fixed;left:50%;bottom:.3rem;transform:translateX(-50%);z-index:20;font-family:var(--pop);font-size:.9rem;background:var(--yellow);border:.16rem solid var(--ink);border-radius:2rem;padding:.2rem 1rem;box-shadow:.14rem .14rem 0 var(--ink);animation:nowp 1.6s infinite}
 .modal{position:fixed;inset:0;z-index:50;background:rgba(42,10,74,.6);display:none;align-items:center;justify-content:center;backdrop-filter:blur(4px)}
@@ -232,7 +234,7 @@ input:focus{outline:.2rem solid var(--cyan)}
   <!-- 左 -->
   <div class="col">
     <section class="panel clock">
-      <span class="tag pink">★ CLOCK</span><button class="gear" id="gear" aria-label="設定">⚙</button>
+      <span class="tag pink">★ CLOCK</span><button class="gear" id="gear" aria-label="設定">⚙</button><button class="syncst" id="syncst" aria-label="同期" style="display:none">☁</button>
       <div class="greet" id="greet">こんにちは！</div>
       <div class="time"><span id="hh">00</span><span class="colon">:</span><span id="mm">00</span></div>
       <div class="sec" id="ss">00</div>
@@ -456,7 +458,7 @@ pRecover();
 /* ========= アラーム ========= */
 let alarms=store.get('alarms',[{id:uid(),time:'07:00',on:false,rep:'daily'}]);
 let snooze=null,ringing=null,ringTimer=null,lastKey='';
-const aSave=()=>store.set('alarms',alarms);
+const aSave=()=>{store.set('alarms',alarms);touchSync('alarms')};
 function aRender(){
   $('#alist').innerHTML=alarms.slice().sort((a,b)=>a.time.localeCompare(b.time)).map(a=>`
    <div class="al ${a.on?'':'off'}" data-id="${a.id}">
@@ -490,7 +492,7 @@ setInterval(aTick,1000);aRender();
 
 /* ========= タスク ========= */
 let tasks=store.get('tasks',[]);
-const tSave=()=>store.set('tasks',tasks);
+const tSave=()=>{store.set('tasks',tasks);touchSync('tasks')};
 const NEXT={todo:'done',done:'moved',moved:'todo'};
 const MARK={todo:'•',done:'✕',moved:'＞'};
 function tRender(){
@@ -591,10 +593,10 @@ document.querySelectorAll('[data-pl]').forEach(b=>b.onclick=()=>{const [n,la,lo]
 $('#s_save').onclick=()=>{
   S.gas=$('#s_gas').value.trim();S.place=$('#s_place').value.trim()||'—';S.lat=+$('#s_lat').value||S.lat;S.lon=+$('#s_lon').value||S.lon;
   S.focus=Math.max(1,+$('#s_f').value||25);S.brk=Math.max(1,+$('#s_b').value||5);S.long=Math.max(1,+$('#s_l').value||15);
-  S.vol=+$('#s_vol').value;S.auto=$('#s_auto').classList.contains('on');S.wake=$('#s_wake').classList.contains('on');saveS();
+  S.vol=+$('#s_vol').value;S.auto=$('#s_auto').classList.contains('on');S.wake=$('#s_wake').classList.contains('on');saveS();touchSync('settings');
   if(!P.running){P.remaining=dur(P.mode);pSave()}
   if(!S.wake&&wake){wake.release();wake=null}else requestWake();
-  $('#modal').classList.remove('show');loadSched();loadWeather();pRender();toast('✿ 保存したよ');
+  $('#modal').classList.remove('show');loadSched();loadWeather();pRender();toast('✿ 保存したよ');syncNow();
 };
 
 /* =========================================================
@@ -924,6 +926,54 @@ $('#memoBtn').onclick=e=>{e.stopPropagation();openGarden()};
 $('#msg').onclick=openGarden;
 $('#gclose').onclick=()=>$('#gmodal').classList.remove('show');
 loadGarden();setInterval(gardenRefresh,60*60*1000);
+
+
+/* ========= 端末間の同期（GAS経由） ========= */
+const SYNCKEYS=['tasks','alarms','settings'];
+const SYNC={t:Object.assign({tasks:0,alarms:0,settings:0},store.get('sync_t',{})),busy:false,timer:null};
+function touchSync(k){
+  SYNC.t[k]=Date.now();store.set('sync_t',SYNC.t);
+  clearTimeout(SYNC.timer);SYNC.timer=setTimeout(syncNow,1500);
+}
+function localSection(k){
+  return k==='tasks'?tasks:k==='alarms'?alarms:{place:S.place,lat:S.lat,lon:S.lon,focus:S.focus,brk:S.brk,long:S.long,auto:S.auto};
+}
+function hasData(k){return k==='tasks'?tasks.length>0:k==='alarms'?alarms.length>0:true}
+function applySection(k,v){
+  if(k==='tasks'&&Array.isArray(v)){tasks=v;store.set('tasks',tasks);tRender()}
+  else if(k==='alarms'&&Array.isArray(v)){alarms=v;store.set('alarms',alarms);aRender()}
+  else if(k==='settings'&&v&&typeof v==='object'){
+    const placeChanged=v.lat!==S.lat||v.lon!==S.lon;
+    ['place','lat','lon','focus','brk','long','auto'].forEach(f=>{if(f in v)S[f]=v[f]});
+    saveS();if(!P.running){P.remaining=dur(P.mode);pSave()}
+    pRender();if(placeChanged)loadWeather();
+  }
+}
+function syncMark(c){const b=$('#syncst');b.className='syncst '+(c||'');b.style.display=S.gas?'':'none';b.textContent=c==='ng'?'☁!':c==='ok'?'☁✓':'☁'}
+function gasUrl(action){const u=S.gas.replace(/([?&])action=[^&]*&?/,'$1').replace(/[?&]$/,'');return u+(u.includes('?')?'&':'?')+'action='+action}
+async function syncNow(manual){
+  if(!S.gas){syncMark();return}
+  if(SYNC.busy)return;SYNC.busy=true;syncMark('busy');
+  try{
+    const r=await fetch(gasUrl('state'),{cache:'no-store'});const remote=await r.json();
+    if(remote.error)throw new Error(remote.error);
+    const rs=remote.state||{},push={};
+    SYNCKEYS.forEach(k=>{
+      const rt=(rs[k]&&rs[k].t)||0,lt=SYNC.t[k]||0;
+      if(rt>lt){applySection(k,rs[k].v);SYNC.t[k]=rt}
+      else if(lt>rt||(rt===0&&hasData(k))){if(!lt)SYNC.t[k]=Date.now();push[k]={v:localSection(k),t:SYNC.t[k]}}
+    });
+    store.set('sync_t',SYNC.t);
+    if(Object.keys(push).length){
+      await fetch(gasUrl('save'),{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(push)}).catch(()=>{});
+    }
+    syncMark('ok');if(manual===true)toast('☁ 同期したよ');
+  }catch(e){syncMark('ng');if(manual===true)toast('☁ 同期できなかった… URLと合言葉を確認してね')}
+  finally{SYNC.busy=false}
+}
+$('#syncst').onclick=()=>syncNow(true);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')syncNow()});
+setInterval(syncNow,60000);setTimeout(syncNow,1200);
 
 /* ========= 起動 ========= */
 pRender();msgState();
